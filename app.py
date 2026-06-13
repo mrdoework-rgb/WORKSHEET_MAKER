@@ -1,54 +1,80 @@
 import streamlit as st
 import io
-# from google import genai (Will be used later for the API call)
-# from docx import Document (Will be used later for Word document creation)
 
-# Configure the page layout to be wider, giving the side-by-side columns more breathing room
+# 1. Initialize Session State Variables
+# It is best practice to initialize state variables at the very top of the script
+# so they are guaranteed to exist before any widgets try to access them.
+def initialize_state():
+    if "year_group" not in st.session_state:
+        st.session_state.year_group = "Year 7"
+    if "difficulty" not in st.session_state:
+        st.session_state.difficulty = "Normal"
+    if "sec1_type" not in st.session_state:
+        st.session_state.sec1_type = None
+    if "sec1_desc" not in st.session_state:
+        st.session_state.sec1_desc = ""
+
 st.set_page_config(page_title="Worksheet Generator", layout="centered")
+initialize_state()
 
 st.title("Worksheet Generator")
 st.markdown("Generate custom worksheets using Gemini.")
 
-# Create two columns of equal width for side-by-side positioning
+# --- Header Controls ---
 col1, col2 = st.columns(2)
 
 with col1:
-    # Dropdown for Year 7 to Year 11
-    year_group = st.selectbox(
+    # We bind the widget directly to session state using the 'key' argument
+    st.selectbox(
         "Select Year Group",
-        options=["Year 7", "Year 8", "Year 9", "Year 10", "Year 11"]
+        options=["Year 7", "Year 8", "Year 9", "Year 10", "Year 11"],
+        key="year_group" 
     )
 
 with col2:
-    # 3-position slider using discrete string options
-    difficulty = st.select_slider(
+    st.select_slider(
         "Select Difficulty",
         options=["Easy", "Normal", "Hard"],
-        value="Normal" # Sets the default position to the middle
+        key="difficulty"
     )
 
 st.divider()
 
-# Placeholder for the generation trigger
+# --- Section 1 ---
+st.header("Section 1")
+
+# index=None ensures the dropdown starts blank. 
+st.selectbox(
+    "Content Type",
+    options=["Comprehension Text", "Image", "Data"],
+    index=None, 
+    placeholder="Choose a content type...",
+    key="sec1_type"
+)
+
+# Conditional logic: The text area only renders if a selection has been made
+if st.session_state.sec1_type is not None:
+    st.text_area(
+        "Description",
+        placeholder=f"Enter the {st.session_state.sec1_type.lower()} details here...",
+        height=150,
+        key="sec1_desc"
+    )
+
+st.divider()
+
+# --- Generation Trigger ---
 if st.button("Generate Worksheet", type="primary"):
-    
-    # 1. Gemini API call will go here using year_group and difficulty variables
-    st.info(f"Connecting to Gemini API to generate a {difficulty} worksheet for {year_group}...")
-    
-    # 2. python-docx document creation will go here
-    # Example placeholder mechanics for generating a downloadable file in memory:
-    # doc = Document()
-    # doc.add_heading(f'{year_group} Worksheet - {difficulty}', 0)
-    # doc_buffer = io.BytesIO()
-    # doc.save(doc_buffer)
-    # doc_buffer.seek(0)
-    
-    st.success("Worksheet generated successfully! (Placeholder)")
-    
-    # 3. Streamlit download button for the resulting Word Document
-    # st.download_button(
-    #     label="Download Word Document",
-    #     data=doc_buffer,
-    #     file_name="worksheet.docx",
-    #     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    # )
+    # You can now safely access all inputs via st.session_state
+    if st.session_state.sec1_type is None or st.session_state.sec1_desc.strip() == "":
+        st.error("Please complete Section 1 before generating.")
+    else:
+        st.info(f"Connecting to Gemini API...")
+        st.write("Debug Data to send to Gemini:")
+        st.json({
+            "Year": st.session_state.year_group,
+            "Difficulty": st.session_state.difficulty,
+            "Section 1 Type": st.session_state.sec1_type,
+            "Section 1 Content": st.session_state.sec1_desc
+        })
+        st.success("Worksheet generated successfully! (Placeholder)")
