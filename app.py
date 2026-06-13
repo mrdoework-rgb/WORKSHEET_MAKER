@@ -1,18 +1,13 @@
 import streamlit as st
-import io
 
-# 1. Initialize Session State Variables
-# It is best practice to initialize state variables at the very top of the script
-# so they are guaranteed to exist before any widgets try to access them.
 def initialize_state():
     if "year_group" not in st.session_state:
         st.session_state.year_group = "Year 7"
     if "difficulty" not in st.session_state:
         st.session_state.difficulty = "Normal"
-    if "sec1_type" not in st.session_state:
-        st.session_state.sec1_type = None
-    if "sec1_desc" not in st.session_state:
-        st.session_state.sec1_desc = ""
+    # Track the total number of sections instead of hardcoding them
+    if "num_sections" not in st.session_state:
+        st.session_state.num_sections = 1
 
 st.set_page_config(page_title="Worksheet Generator", layout="centered")
 initialize_state()
@@ -24,7 +19,6 @@ st.markdown("Generate custom worksheets using Gemini.")
 col1, col2 = st.columns(2)
 
 with col1:
-    # We bind the widget directly to session state using the 'key' argument
     st.selectbox(
         "Select Year Group",
         options=["Year 7", "Year 8", "Year 9", "Year 10", "Year 11"],
@@ -40,41 +34,77 @@ with col2:
 
 st.divider()
 
-# --- Section 1 ---
-st.header("Section 1")
+# --- Dynamic Sections ---
+content_options = [
+    "Comprehension Text", 
+    "Image", 
+    "Data",
+    "Comprehension questions", 
+    "Summary Table"
+]
 
-# index=None ensures the dropdown starts blank. 
-st.selectbox(
-    "Content Type",
-    options=["Comprehension Text", "Image", "Data"],
-    index=None, 
-    placeholder="Choose a content type...",
-    key="sec1_type"
-)
+# Iterate through the number of sections and generate the UI for each
+for i in range(1, st.session_state.num_sections + 1):
+    st.header(f"Section {i}")
+    
+    # Generate unique keys for each section's widgets
+    type_key = f"sec_{i}_type"
+    desc_key = f"sec_{i}_desc"
+    
+    # Initialize the keys for this specific section if they don't exist yet
+    if type_key not in st.session_state:
+        st.session_state[type_key] = None
+    if desc_key not in st.session_state:
+        st.session_state[desc_key] = ""
 
-# Conditional logic: The text area only renders if a selection has been made
-if st.session_state.sec1_type is not None:
-    st.text_area(
-        "Description",
-        placeholder=f"Enter the {st.session_state.sec1_type.lower()} details here...",
-        height=150,
-        key="sec1_desc"
+    st.selectbox(
+        "Content Type",
+        options=content_options,
+        index=None if st.session_state[type_key] is None else content_options.index(st.session_state[type_key]),
+        placeholder="Choose a content type...",
+        key=type_key
     )
 
-st.divider()
+    # Conditional text area for the current section
+    if st.session_state[type_key] is not None:
+        st.text_area(
+            "Description",
+            placeholder=f"Enter the {st.session_state[type_key].lower()} details here...",
+            height=150,
+            key=desc_key
+        )
+    st.divider()
 
-# --- Generation Trigger ---
-if st.button("Generate Worksheet", type="primary"):
-    # You can now safely access all inputs via st.session_state
-    if st.session_state.sec1_type is None or st.session_state.sec1_desc.strip() == "":
-        st.error("Please complete Section 1 before generating.")
-    else:
-        st.info(f"Connecting to Gemini API...")
-        st.write("Debug Data to send to Gemini:")
-        st.json({
-            "Year": st.session_state.year_group,
-            "Difficulty": st.session_state.difficulty,
-            "Section 1 Type": st.session_state.sec1_type,
-            "Section 1 Content": st.session_state.sec1_desc
-        })
-        st.success("Worksheet generated successfully! (Placeholder)")
+# --- Section Management Controls ---
+# We use columns to position the Add Section and Generate buttons logically
+ctrl_col1, ctrl_col2 = st.columns([1, 1])
+
+with ctrl_col1:
+    if st.button("➕ Add New Section"):
+        st.session_state.num_sections += 1
+        st.rerun() # Force an immediate UI refresh to display the new section
+
+with ctrl_col2:
+    if st.button("🚀 Generate Worksheet", type="primary"):
+        # Validate that all visible sections are completed
+        is_valid = True
+        payload_data = []
+        
+        for i in range(1, st.session_state.num_sections + 1):
+            s_type = st.session_state[f"sec_{i}_type"]
+            s_desc = st.session_state[f"sec_{i}_desc"]
+            
+            if s_type is None or s_desc.strip() == "":
+                st.error(f"Please complete Section {i} before generating.")
+                is_valid = False
+                break
+            
+            payload_data.append({"Section": i, "Type": s_type, "Content": s_desc})
+            
+        if is_valid:
+            st.info("Connecting to Gemini API...")
+            st.write("Debug: Payload assembled for Gemini:")
+            st.json({
+                "Context": {"Year": st.session_state.year_group, "Difficulty": st.session_state.difficulty},
+                "Sections": payload_data
+            })
